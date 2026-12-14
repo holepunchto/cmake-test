@@ -2,41 +2,28 @@ include_guard()
 
 set(TEST_TIMEOUT 30 CACHE STRING "Seconds before each test times out")
 
-function(add_test_executable target)
-  set(one_value_keywords
-    TIMEOUT
-    WORKING_DIRECTORY
-  )
-
+function(add_test_runner target)
   set(multi_value_keywords
+    FEATURES
     LINK
     EXPORTS
-    ARGS
-    LABELS
-    PROPERTIES
   )
 
   cmake_parse_arguments(
-    PARSE_ARGV 1 ARGV "" "${one_value_keywords}" "${multi_value_keywords}"
+    PARSE_ARGV 1 ARGV "" "" "${multi_value_keywords}"
   )
-
-  if(NOT ARGV_TIMEOUT)
-    set(ARGV_TIMEOUT ${TEST_TIMEOUT})
-  endif()
-
-  if(NOT ARGV_LABELS)
-    set(ARGV_LABELS unit)
-  endif()
-
-  if(NOT ARGV_WORKING_DIRECTORY)
-    set(ARGV_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
-  endif()
 
   # Tests link the shared library when there is one, so that its exports are
   # tested too, and the static library otherwise.
   list(TRANSFORM ARGV_LINK REPLACE "^(.+)::<TYPE>$" "$<IF:$<TARGET_EXISTS:\\1::shared>,\\1::shared,\\1::static>")
 
   add_executable(${target} ${ARGV_UNPARSED_ARGUMENTS})
+
+  target_compile_features(
+    ${target}
+    PRIVATE
+      ${ARGV_FEATURES}
+  )
 
   # Tests check their results with assert(), which NDEBUG would compile out.
   if(MSVC)
@@ -73,6 +60,46 @@ function(add_test_executable target)
 
     set_property(DIRECTORY APPEND PROPERTY test_runtime_dll_executables ${target})
   endif()
+endfunction()
+
+function(add_test_executable target)
+  set(one_value_keywords
+    TIMEOUT
+    WORKING_DIRECTORY
+  )
+
+  set(multi_value_keywords
+    FEATURES
+    LINK
+    EXPORTS
+    ARGS
+    LABELS
+    PROPERTIES
+  )
+
+  cmake_parse_arguments(
+    PARSE_ARGV 1 ARGV "" "${one_value_keywords}" "${multi_value_keywords}"
+  )
+
+  if(NOT ARGV_TIMEOUT)
+    set(ARGV_TIMEOUT ${TEST_TIMEOUT})
+  endif()
+
+  if(NOT ARGV_LABELS)
+    set(ARGV_LABELS unit)
+  endif()
+
+  if(NOT ARGV_WORKING_DIRECTORY)
+    set(ARGV_WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+  endif()
+
+  set(exports)
+
+  if(ARGV_EXPORTS OR "EXPORTS" IN_LIST ARGV_KEYWORDS_MISSING_VALUES)
+    set(exports EXPORTS ${ARGV_EXPORTS})
+  endif()
+
+  add_test_runner(${target} ${ARGV_UNPARSED_ARGUMENTS} FEATURES ${ARGV_FEATURES} LINK ${ARGV_LINK} ${exports})
 
   add_test(
     NAME ${target}
@@ -131,6 +158,7 @@ function(add_test_executables)
 
   set(multi_value_keywords
     DISABLED
+    FEATURES
     LINK
     EXPORTS
     ARGS
